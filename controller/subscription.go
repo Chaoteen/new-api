@@ -14,7 +14,8 @@ import (
 // ---- Shared types ----
 
 type SubscriptionPlanDTO struct {
-	Plan model.SubscriptionPlan `json:"plan"`
+	Plan   model.SubscriptionPlan `json:"plan"`
+	Models []string               `json:"models"`
 }
 
 type BillingPreferenceRequest struct {
@@ -29,10 +30,16 @@ func GetSubscriptionPlans(c *gin.Context) {
 		common.ApiError(c, err)
 		return
 	}
+	planIds := make([]int, len(plans))
+	for i, p := range plans {
+		planIds[i] = p.Id
+	}
+	modelsMap, _ := model.GetSubscriptionPlanModelNamesMap(planIds)
 	result := make([]SubscriptionPlanDTO, 0, len(plans))
 	for _, p := range plans {
 		result = append(result, SubscriptionPlanDTO{
-			Plan: p,
+			Plan:   p,
+			Models: modelsMap[p.Id],
 		})
 	}
 	common.ApiSuccess(c, result)
@@ -94,17 +101,24 @@ func AdminListSubscriptionPlans(c *gin.Context) {
 		common.ApiError(c, err)
 		return
 	}
+	planIds := make([]int, len(plans))
+	for i, p := range plans {
+		planIds[i] = p.Id
+	}
+	modelsMap, _ := model.GetSubscriptionPlanModelNamesMap(planIds)
 	result := make([]SubscriptionPlanDTO, 0, len(plans))
 	for _, p := range plans {
 		result = append(result, SubscriptionPlanDTO{
-			Plan: p,
+			Plan:   p,
+			Models: modelsMap[p.Id],
 		})
 	}
 	common.ApiSuccess(c, result)
 }
 
 type AdminUpsertSubscriptionPlanRequest struct {
-	Plan model.SubscriptionPlan `json:"plan"`
+	Plan   model.SubscriptionPlan `json:"plan"`
+	Models []string               `json:"models"`
 }
 
 func AdminCreateSubscriptionPlan(c *gin.Context) {
@@ -156,7 +170,12 @@ func AdminCreateSubscriptionPlan(c *gin.Context) {
 		common.ApiErrorMsg(c, "自定义重置周期需大于0秒")
 		return
 	}
-	err := model.DB.Create(&req.Plan).Error
+	err := model.DB.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Create(&req.Plan).Error; err != nil {
+			return err
+		}
+		return model.SetSubscriptionPlanModelsTx(tx, req.Plan.Id, req.Models)
+	})
 	if err != nil {
 		common.ApiError(c, err)
 		return
@@ -244,7 +263,7 @@ func AdminUpdateSubscriptionPlan(c *gin.Context) {
 		if err := tx.Model(&model.SubscriptionPlan{}).Where("id = ?", id).Updates(updateMap).Error; err != nil {
 			return err
 		}
-		return nil
+		return model.SetSubscriptionPlanModelsTx(tx, id, req.Models)
 	})
 	if err != nil {
 		common.ApiError(c, err)

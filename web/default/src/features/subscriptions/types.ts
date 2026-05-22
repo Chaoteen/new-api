@@ -46,6 +46,7 @@ export type SubscriptionPlan = z.infer<typeof subscriptionPlanSchema>
 
 export interface PlanRecord {
   plan: SubscriptionPlan
+  models?: string[]
 }
 
 // ============================================================================
@@ -83,6 +84,7 @@ export interface ApiResponse<T = unknown> {
 
 export interface PlanPayload {
   plan: Partial<SubscriptionPlan>
+  models?: string[]
 }
 
 export interface SubscriptionPayRequest {

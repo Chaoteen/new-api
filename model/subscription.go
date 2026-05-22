@@ -11,6 +11,7 @@ import (
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/pkg/cachex"
 	"github.com/samber/hot"
+	"github.com/samber/lo"
 	"gorm.io/gorm"
 )
 
@@ -1206,6 +1207,69 @@ func GetSubscriptionPlanInfoByUserSubscriptionId(userSubscriptionId int) (*Subsc
 	}
 	_ = getSubscriptionPlanInfoCache().SetWithTTL(cacheKey, *info, subscriptionPlanInfoCacheTTL())
 	return info, nil
+}
+
+// ---- Subscription Plan Model Binding ----
+
+type SubscriptionPlanModel struct {
+	PlanId    int    `json:"plan_id" gorm:"primaryKey;autoIncrement:false"`
+	ModelName string `json:"model_name" gorm:"type:varchar(255);primaryKey;autoIncrement:false"`
+}
+
+func GetSubscriptionPlanModelNames(planId int) ([]string, error) {
+	var names []string
+	err := DB.Model(&SubscriptionPlanModel{}).
+		Where("plan_id = ?", planId).
+		Order("model_name asc").
+		Pluck("model_name", &names).Error
+	return names, err
+}
+
+func GetSubscriptionPlanModelNamesMap(planIds []int) (map[int][]string, error) {
+	result := make(map[int][]string)
+	if len(planIds) == 0 {
+		return result, nil
+	}
+	var rows []SubscriptionPlanModel
+	err := DB.Where("plan_id IN ?", planIds).Order("model_name asc").Find(&rows).Error
+	if err != nil {
+		return result, err
+	}
+	for _, r := range rows {
+		result[r.PlanId] = append(result[r.PlanId], r.ModelName)
+	}
+	return result, nil
+}
+
+func SetSubscriptionPlanModelsTx(tx *gorm.DB, planId int, models []string) error {
+	if tx == nil {
+		tx = DB
+	}
+	if err := tx.Where("plan_id = ?", planId).Delete(&SubscriptionPlanModel{}).Error; err != nil {
+		return err
+	}
+	if len(models) == 0 {
+		return nil
+	}
+	var rows []SubscriptionPlanModel
+	seen := make(map[string]bool)
+	for _, m := range models {
+		m = strings.TrimSpace(m)
+		if m == "" || seen[m] {
+			continue
+		}
+		seen[m] = true
+		rows = append(rows, SubscriptionPlanModel{PlanId: planId, ModelName: m})
+	}
+	if len(rows) == 0 {
+		return nil
+	}
+	for _, chunk := range lo.Chunk(rows, 50) {
+		if err := tx.Create(&chunk).Error; err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // Update subscription used amount by delta (positive consume more, negative refund).

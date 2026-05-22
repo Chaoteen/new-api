@@ -18,7 +18,7 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { z } from 'zod'
 import type { TFunction } from 'i18next'
-import type { SubscriptionPlan, PlanPayload } from '../types'
+import type { SubscriptionPlan, PlanPayload, PlanRecord } from '../types'
 
 export function getPlanFormSchema(t: TFunction) {
   return z.object({
@@ -43,6 +43,7 @@ export function getPlanFormSchema(t: TFunction) {
     upgrade_group: z.string().optional(),
     stripe_price_id: z.string().optional(),
     creem_product_id: z.string().optional(),
+    models: z.array(z.string()).optional().default([]),
   })
 }
 
@@ -64,9 +65,11 @@ export const PLAN_FORM_DEFAULTS: PlanFormValues = {
   upgrade_group: '',
   stripe_price_id: '',
   creem_product_id: '',
+  models: [],
 }
 
-export function planToFormValues(plan: SubscriptionPlan): PlanFormValues {
+export function planToFormValues(record: PlanRecord): PlanFormValues {
+  const plan = record.plan
   return {
     title: plan.title || '',
     subtitle: plan.subtitle || '',
@@ -83,6 +86,7 @@ export function planToFormValues(plan: SubscriptionPlan): PlanFormValues {
     upgrade_group: plan.upgrade_group || '',
     stripe_price_id: plan.stripe_price_id || '',
     creem_product_id: plan.creem_product_id || '',
+    models: record.models || [],
   }
 }
 
@@ -104,5 +108,6 @@ export function formValuesToPlanPayload(values: PlanFormValues): PlanPayload {
       total_amount: Number(values.total_amount || 0),
       upgrade_group: values.upgrade_group || '',
     },
+    models: values.models || [],
   }
 }

@@ -19,9 +19,10 @@ For commercial licensing, please contact support@quantumnous.com
 import { useEffect, useState } from 'react'
 import { useForm, type Resolver } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { CalendarClock, CreditCard, RefreshCw, Settings2 } from 'lucide-react'
+import { CalendarClock, CpuIcon, CreditCard, RefreshCw, Settings2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
+import { MultiSelect, type Option } from '@/components/multi-select'
 import { Button } from '@/components/ui/button'
 import {
   Form,
@@ -51,7 +52,7 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet'
 import { Switch } from '@/components/ui/switch'
-import { createPlan, updatePlan, getGroups } from '../api'
+import { createPlan, updatePlan, getGroups, getEnabledModels } from '../api'
 import { getDurationUnitOptions, getResetPeriodOptions } from '../constants'
 import {
   getPlanFormSchema,
@@ -79,7 +80,7 @@ export function SubscriptionsMutateDrawer({
   const { triggerRefresh } = useSubscriptions()
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [groupOptions, setGroupOptions] = useState<string[]>([])
-
+  const [availableModels, setAvailableModels] = useState<Option[]>([])
   const schema = getPlanFormSchema(t)
   const form = useForm<PlanFormValues>({
     resolver: zodResolver(schema) as unknown as Resolver<PlanFormValues>,
@@ -89,13 +90,22 @@ export function SubscriptionsMutateDrawer({
   useEffect(() => {
     if (open) {
       if (currentRow?.plan) {
-        form.reset(planToFormValues(currentRow.plan))
+        form.reset(planToFormValues(currentRow))
       } else {
         form.reset(PLAN_FORM_DEFAULTS)
       }
       getGroups()
         .then((res) => {
           if (res.success) setGroupOptions(res.data || [])
+        })
+        .catch(() => {})
+      getEnabledModels()
+        .then((res) => {
+          if (res.success && res.data) {
+            setAvailableModels(
+              res.data.map((m: string) => ({ label: m, value: m }))
+            )
+          }
         })
         .catch(() => {})
     }
@@ -352,6 +362,36 @@ export function SubscriptionsMutateDrawer({
                   )}
                 />
               </div>
+            </div>
+
+            {/* Allowed Models */}
+            <div className='space-y-4'>
+              <h3 className='flex items-center gap-2 text-sm font-medium'>
+                <CpuIcon className='h-4 w-4' />
+                {t('Allowed Models')}
+              </h3>
+
+              <FormField
+                control={form.control}
+                name='models'
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>{t('Plan Models')}</FormLabel>
+                    <FormControl>
+                      <MultiSelect
+                        options={availableModels}
+                        selected={field.value || []}
+                        onChange={field.onChange}
+                        placeholder={t('Select models for this plan...')}
+                      />
+                    </FormControl>
+                    <FormDescription>
+                      {t('Leave empty for no model restriction')}
+                    </FormDescription>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
             </div>
 
             {/* Duration Settings */}
